@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tổng Hợp Lịch Thi Cá Nhân — HK I 2026–2027</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar no-print">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">📅</div>
+        <div>
+          <h1>Tổng Hợp Lịch Thi Chi Tiết</h1>
+          <p class="subtitle">Kéo thả file lịch thi (.xlsx / .csv), chọn môn học &amp; nhóm thứ tự để xuất lịch thi theo thời gian và phòng thi</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btnLoadPreset" class="btn btn-secondary" type="button" title="Nạp dữ liệu đã đọc trực tiếp từ Google Sheets Đợt 1">
+          ⚡ Nạp lịch thi Đợt 1 (Google Sheets)
+        </button>
+        <button id="btnClearSaved" class="btn btn-ghost" type="button" title="Xóa các môn đã chọn">
+          Xóa lựa chọn
+        </button>
+      </div>
+    </header>
+
+    <!-- Banner thông báo đổi lịch thi Tiếng Nhật -->
+    <section class="notice-banner no-print" id="jpNoticeBanner">
+      <div class="notice-header">
+        <div>
+          <span class="badge badge-amber">Cập nhật Tiếng Nhật</span>
+          <strong>Thông tin đổi lịch thi cuối kì Tiếng Nhật đã ghi nhận:</strong>
+        </div>
+        <label class="toggle-inline">
+          <input type="checkbox" id="chkApplyJpUpdates" checked />
+          <span>Tự động đối chiếu &amp; gắn nhãn đề JLPT / Vấn đáp / Thi viết</span>
+        </label>
+      </div>
+      <ul class="jp-updates-grid">
+        <li><span class="jp-date">07/12</span> <strong>TNNC1 &amp; TNNC3</strong> — Thi viết (đề JLPT)</li>
+        <li><span class="jp-date">14/12</span> <strong>TN4</strong> — Vấn đáp</li>
+        <li><span class="jp-date">15/12</span> <strong>TNNC2</strong> — Vấn đáp</li>
+        <li><span class="jp-date">17/12</span> <strong>TN4 &amp; TNNC2</strong> — Thi viết</li>
+      </ul>
+      <div id="jpSyncStatus" class="jp-sync-status"></div>
+    </section>
+
+    <!-- Bước 1: Thả file lịch thi -->
+    <section class="card upload-card no-print" id="uploadSection">
+      <div class="section-head">
+        <span class="step-pill">Bước 1</span>
+        <h2>Thả file lịch thi vào đây</h2>
+        <div id="sheetSelectorWrap" class="sheet-selector hidden">
+          <label for="sheetSelect">Sheet:</label>
+          <select id="sheetSelect"></select>
+        </div>
+      </div>
+
+      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="Kéo thả hoặc chọn file lịch thi Excel/CSV">
+        <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" hidden />
+        <div class="drop-icon">📂</div>
+        <div class="drop-text">
+          <strong>Kéo thả file lịch thi (.xlsx, .xls, .csv) vào khung này</strong>
+          <span>hoặc <button id="btnBrowseFile" class="link-btn" type="button">chọn file từ máy tính</button> — Xử lý hoàn toàn trên trình duyệt, không gửi file đi đâu</span>
+        </div>
+      </div>
+
+      <div id="fileStatusBar" class="file-status hidden">
+        <div class="file-status-info">
+          <span class="status-dot"></span>
+          <span id="fileStatusText"></span>
+        </div>
+        <div id="fileStatsText" class="file-stats"></div>
+      </div>
+    </section>
+
+    <!-- Bước 2 & 3: Hai cột chính sau khi có dữ liệu -->
+    <main id="workspaceGrid" class="workspace-grid hidden">
+      <!-- Bước 2: Danh sách môn học & Chọn nhóm thứ tự -->
+      <section class="card selector-card no-print">
+        <div class="section-head">
+          <span class="step-pill">Bước 2</span>
+          <h2>Danh sách môn học &amp; nhóm thứ tự</h2>
+          <span id="subjectCountBadge" class="count-pill">0 môn</span>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-wrap">
+            <input id="searchInput" type="search" placeholder="Tìm tên môn, mã HP (VD: JP2005, AI2004), giảng viên..." autocomplete="off" />
+          </div>
+          <div class="filter-row">
+            <select id="khoaFilter" aria-label="Lọc theo khóa">
+              <option value="ALL">Tất cả khóa</option>
+            </select>
+            <div class="chip-group" role="group" aria-label="Lọc nhanh">
+              <button class="chip active" data-filter="all" type="button">Tất cả</button>
+              <button class="chip" data-filter="selected" type="button">Đã chọn (<span id="selectedChipCount">0</span>)</button>
+              <button class="chip" data-filter="jp" type="button">Tiếng Nhật</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="subjectList" class="subject-list" aria-live="polite"></div>
+      </section>
+
+      <!-- Bước 3: Lịch thi chi tiết của tôi -->
+      <section class="card summary-card" id="summarySection">
+        <div class="section-head summary-head">
+          <div class="summary-title-group">
+            <span class="step-pill no-print">Bước 3</span>
+            <div>
+              <h2>Lịch Thi Chi Tiết Của Bạn</h2>
+              <p id="summarySubtitle" class="summary-subtitle">Chọn môn học và lớp/nhóm ở cột bên trái để tổng hợp</p>
+            </div>
+          </div>
+          <div class="summary-actions no-print">
+            <button id="btnViewToggle" class="btn btn-secondary btn-sm" type="button">Dạng bảng</button>
+            <button id="btnCopyText" class="btn btn-secondary btn-sm" type="button" disabled>Sao chép</button>
+            <button id="btnExportIcs" class="btn btn-secondary btn-sm" type="button" disabled>Xuất lịch (.ics)</button>
+            <button id="btnPrint" class="btn btn-primary btn-sm" type="button" disabled>In / Lưu PDF</button>
+          </div>
+        </div>
+
+        <div id="conflictAlert" class="conflict-alert hidden"></div>
+
+        <div id="summaryStats" class="summary-stats hidden"></div>
+
+        <div id="summaryEmpty" class="empty-state">
+          <div class="empty-icon">🗓️</div>
+          <p>Chưa có môn thi nào được chọn.</p>
+          <span>Hãy tích chọn các môn bạn đã học và chọn đúng <strong>Lớp học phần</strong> cùng <strong>Nhóm thứ tự</strong> (Nhóm 1, Nhóm 2...) ở danh sách bên trái.</span>
+        </div>
+
+        <div id="timelineView" class="timeline-view hidden"></div>
+        <div id="tableView" class="table-view hidden"></div>
+        <div id="unscheduledSection" class="unscheduled-section hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="data/preset-schedule.js"></script>
+  <script src="parser.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
